@@ -248,73 +248,12 @@ export default function DocsPage() {
             <Printer className="h-3.5 w-3.5" />
             <span className="hidden md:inline">PDF</span>
           </button>
-
-          {/* Admin Toggle Button */}
-          <button
-            onClick={() => setAdminModalOpen(true)}
-            className={cn(
-              "flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all",
-              isAdmin ? "bg-brand text-white" : "bg-white/10 text-white/90 hover:bg-white/20"
-            )}
-          >
-            {isAdmin ? <Unlock className="h-3.5 w-3.5 text-ok" /> : <Lock className="h-3.5 w-3.5" />}
-            <span>{isAdmin ? "Admin Controls" : "Admin Unlock"}</span>
-          </button>
         </div>
       </div>
 
-      {/* Access Gate Screen (When restricted / judging window inactive) */}
-      {!hasAccess && (
-        <div className="mx-auto my-16 max-w-lg rounded-2xl border border-line bg-surface p-8 shadow-xl text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-warn-soft text-warn">
-            <Lock className="h-7 w-7" />
-          </div>
-          <h2 className="text-xl font-bold text-ink">Documentation Restricted to Judging Window</h2>
-          <p className="mt-2 text-sm text-ink-2">
-            This live pitch deck and technical documentation is scheduled for public viewing during the official evaluation window:
-          </p>
-
-          <div className="my-6 rounded-xl border border-line bg-canvas p-4 text-xs space-y-1.5 text-left">
-            <div className="flex justify-between">
-              <span className="text-ink-3">Scheduled Start:</span>
-              <strong className="text-ink">{new Date(startDate).toLocaleString()}</strong>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-ink-3">Scheduled End:</span>
-              <strong className="text-ink">{new Date(endDate).toLocaleString()}</strong>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-ink-3">Current Server Time:</span>
-              <span className="text-brand font-mono">{new Date().toLocaleString()}</span>
-            </div>
-          </div>
-
-          <form onSubmit={handleAdminLogin} className="space-y-3">
-            <label className="block text-left text-xs font-semibold text-ink-2">
-              Judges / Investor / Admin Passcode:
-            </label>
-            <input
-              type="password"
-              placeholder="Enter PIN (e.g. khamar2026)"
-              value={adminPinInput}
-              onChange={(e) => setAdminPinInput(e.target.value)}
-              className="w-full rounded-xl border border-line bg-canvas px-4 py-2.5 text-sm text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none"
-            />
-            {pinError && <p className="text-xs text-crit font-medium text-left">{pinError}</p>}
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-brand py-2.5 font-semibold text-white shadow-sm hover:bg-brand-strong transition-all"
-            >
-              Unlock Access
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* Main Content (when unlocked) */}
-      {hasAccess && (
-        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-          {/* Live Telemetry Ribbon */}
+      {/* Main Content (Publicly Open - No Password Required) */}
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+        {/* Live Telemetry Ribbon */}
           <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-surface p-4 shadow-sm">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-forest text-brand-soft">
@@ -738,109 +677,6 @@ export default function DocsPage() {
             </div>
           )}
         </div>
-      )}
-
-      {/* Admin Settings Modal */}
-      {adminModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-2xl space-y-5">
-            <div className="flex items-center justify-between border-b border-line pb-3">
-              <div className="flex items-center gap-2">
-                <Settings className="h-5 w-5 text-brand" />
-                <h3 className="text-base font-bold text-ink">Docs Access Control & Admin Settings</h3>
-              </div>
-              <button
-                onClick={() => setAdminModalOpen(false)}
-                className="rounded-lg p-1 text-ink-3 hover:bg-surface-2 hover:text-ink"
-              >
-                &times;
-              </button>
-            </div>
-
-            <div className="space-y-4 text-xs">
-              {/* Visibility Toggle */}
-              <div className="flex items-center justify-between rounded-xl border border-line bg-canvas p-3">
-                <div>
-                  <strong className="block text-ink font-bold">Public /docs Visibility</strong>
-                  <span className="text-ink-3">When OFF, public users see the restricted screen.</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsEnabled(!isEnabled)}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-bold transition-all",
-                    isEnabled ? "bg-ok text-white" : "bg-crit text-white"
-                  )}
-                >
-                  {isEnabled ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-                  {isEnabled ? "ON (Public)" : "OFF (Hidden)"}
-                </button>
-              </div>
-
-              {/* Schedule Toggle */}
-              <div className="flex items-center justify-between rounded-xl border border-line bg-canvas p-3">
-                <div>
-                  <strong className="block text-ink font-bold">Judging Window Schedule</strong>
-                  <span className="text-ink-3">Restrict public viewing to specific dates.</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setScheduleEnabled(!scheduleEnabled)}
-                  className={cn(
-                    "rounded-lg px-3 py-1.5 font-bold transition-all",
-                    scheduleEnabled ? "bg-brand text-white" : "bg-surface-2 text-ink-2"
-                  )}
-                >
-                  {scheduleEnabled ? "Scheduled" : "Always On"}
-                </button>
-              </div>
-
-              {/* Schedule Dates */}
-              {scheduleEnabled && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-ink-3 mb-1 font-semibold">Start Date (UTC):</label>
-                    <input
-                      type="text"
-                      value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
-                      className="w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-ink-3 mb-1 font-semibold">End Date (UTC):</label>
-                    <input
-                      type="text"
-                      value={endDate}
-                      onChange={(e) => setEndDate(e.target.value)}
-                      className="w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink"
-                    />
-                  </div>
-                </div>
-              )}
-
-              <p className="text-[11px] text-ink-3">
-                Default judging window: <strong>June 10, 2026 (00:00) &rarr; June 14, 2026 (23:59)</strong>.
-              </p>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-line">
-              <button
-                onClick={() => setAdminModalOpen(false)}
-                className="rounded-xl border border-line px-4 py-2 text-xs font-semibold text-ink-2 hover:bg-surface-2"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSaveAdminConfig}
-                className="rounded-xl bg-brand px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-strong"
-              >
-                Save Settings
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

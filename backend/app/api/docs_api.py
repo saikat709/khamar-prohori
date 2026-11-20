@@ -55,13 +55,13 @@ DEFAULT_TEAM = [
 
 DEFAULT_CONFIG = {
     "is_enabled": True,
-    "schedule_enabled": True,
+    "schedule_enabled": False,
     "start_date": "2026-06-10T00:00:00Z",
     "end_date": "2026-06-14T23:59:59Z",
     "admin_pin": DEFAULT_ADMIN_PIN,
     "team_name": "Khamar Prohori Core Team",
     "team_members": DEFAULT_TEAM,
-    "override_active": False,
+    "override_active": True,
     "updated_at": datetime.datetime.utcnow().isoformat()
 }
 

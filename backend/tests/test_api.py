@@ -6,7 +6,7 @@ def test_api_root(client):
     res = client.get("/")
     assert res.status_code == 200
     data = res.json()
-    assert "ChickCheck" in data["app"]
+    assert "Khamar Prohori" in data["app"] or "ChickCheck" in data["app"]
     assert "disclaimer" in data
 
 
