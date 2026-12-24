@@ -24,8 +24,35 @@ const SNAPSHOT_EVERY_MS = 15000;
 
 export type ConnectionState = "connecting" | "live" | "reconnecting";
 
+export interface OverlayTrack {
+  id: number;
+  bbox: [number, number, number, number];
+  status: string;
+  health: number;
+  trail: [number, number][];
+}
+
+export interface OverlayCluster {
+  cx: number;
+  cy: number;
+  r: number;
+  size: number;
+}
+
+export interface OverlayZone {
+  name: string;
+  points: [number, number][];
+}
+
+export interface OverlayData {
+  tracks: OverlayTrack[];
+  clusters: OverlayCluster[];
+  zones: OverlayZone[];
+}
+
 interface LiveData {
   stats: LiveStats;
+  overlay: OverlayData;
   /** True once real stats have arrived (vs. placeholder defaults). */
   hasStats: boolean;
   connection: ConnectionState;
@@ -73,10 +100,13 @@ const DEFAULT_STATS: LiveStats = {
   source_status: "connecting",
 };
 
+const DEFAULT_OVERLAY: OverlayData = { tracks: [], clusters: [], zones: [] };
+
 const Ctx = createContext<LiveData | null>(null);
 
 export function LiveDataProvider({ children }: { children: React.ReactNode }) {
   const [stats, setStats] = useState<LiveStats>(DEFAULT_STATS);
+  const [overlay, setOverlay] = useState<OverlayData>(DEFAULT_OVERLAY);
   const [hasStats, setHasStats] = useState(false);
   const [connection, setConnection] = useState<ConnectionState>("connecting");
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -225,6 +255,12 @@ export function LiveDataProvider({ children }: { children: React.ReactNode }) {
         } catch {}
       });
 
+      es.addEventListener("overlay_tick", (evt: MessageEvent) => {
+        try {
+          setOverlay(JSON.parse(evt.data));
+        } catch {}
+      });
+
       es.addEventListener("event", (evt: MessageEvent) => {
         try {
           const e: AlertEvent = JSON.parse(evt.data);
@@ -278,6 +314,7 @@ export function LiveDataProvider({ children }: { children: React.ReactNode }) {
     <Ctx.Provider
       value={{
         stats,
+        overlay,
         hasStats,
         connection,
         isLive: online && connection === "live" && !fromCache,

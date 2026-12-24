@@ -135,7 +135,7 @@
     @apply p-4 sm:p-5;
   }
   .eyebrow {
-    @apply text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-3;
+    @apply text-xs font-medium text-ink-3;
   }
   .tabular {
     font-variant-numeric: tabular-nums;
@@ -143,8 +143,8 @@
 
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 h-9 text-sm font-semibold
-      transition-all duration-150 select-none whitespace-nowrap
-      disabled:opacity-50 disabled:pointer-events-none active:scale-[0.98];
+      transition-colors duration-150 select-none whitespace-nowrap
+      disabled:opacity-50 disabled:pointer-events-none;
   }
   .btn-sm {
     @apply h-8 px-2.5 text-xs rounded-lg;

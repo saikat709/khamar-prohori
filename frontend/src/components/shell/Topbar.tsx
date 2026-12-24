@@ -88,7 +88,7 @@ export function Topbar() {
                 aria-checked={language === l}
                 onClick={() => setLanguage(l)}
                 className={cn(
-                  "min-h-[36px] rounded-[10px] px-2 py-1 text-xs font-bold transition-all sm:min-h-0 sm:px-2.5",
+                  "min-h-[36px] rounded-[10px] px-2 py-1 text-xs font-semibold transition-colors sm:min-h-0 sm:px-2.5",
                   language === l ? "bg-surface text-ink shadow-card ring-1 ring-line" : "text-ink-3 hover:text-ink"
                 )}
               >

@@ -10,7 +10,7 @@ router = APIRouter(prefix="/api/stream", tags=["stream"])
 
 
 @router.get("/video")
-def get_video_stream(
+async def get_video_stream(
     heatmap: bool = Query(False, description="Overlay density heatmap"),
     show_boxes: bool = Query(True, description="Render tracking boxes and entity ID numbers"),
     box_shape: str = Query("box", pattern="^(box|corners|solid|ellipse|reticle)$", description="Tracking box/shape style"),
@@ -18,9 +18,10 @@ def get_video_stream(
     show_clusters: bool = Query(False, description="Render spatial crowding cluster circles"),
     show_flow: bool = Query(False, description="Render dense optical flow motion vectors"),
     show_zones: bool = Query(False, description="Render barn zones overlay"),
+    client_overlays: bool = Query(False, description="Stream clean video for client-side canvas overlays"),
 ):
     """
-    Yields multipart MJPEG video stream of annotated livestock footage.
+    Yields async multipart MJPEG video stream of livestock footage.
     """
     pipeline.toggle_heatmap_overlay(heatmap)
     pipeline.set_annotation_style(
@@ -30,21 +31,19 @@ def get_video_stream(
         show_clusters=show_clusters,
         show_flow=show_flow,
         show_zones=show_zones,
+        client_overlays=client_overlays,
     )
 
-    def frame_generator():
-        last_frame = None
+    async def frame_generator():
+        last_seq = -1
         while pipeline.running:
-            jpg_bytes = pipeline.get_latest_jpeg()
-            if jpg_bytes is not None and jpg_bytes != last_frame:
-                last_frame = jpg_bytes
+            seq, jpg_bytes = await pipeline.wait_for_next_frame(last_seq, timeout=0.5)
+            if jpg_bytes is not None and seq != last_seq:
+                last_seq = seq
                 yield (
                     b"--frame\r\n"
                     b"Content-Type: image/jpeg\r\n\r\n" + jpg_bytes + b"\r\n"
                 )
-            # Sleep briefly to pace stream at ~30 FPS
-            import time
-            time.sleep(0.033)
 
     return StreamingResponse(
         frame_generator(),

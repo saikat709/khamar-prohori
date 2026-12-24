@@ -29,7 +29,7 @@ export function Segmented<T extends string>({
             aria-checked={active}
             onClick={() => onChange(o.value)}
             className={cn(
-              "rounded-[10px] font-semibold transition-all",
+              "rounded-[10px] font-semibold transition-colors",
               size === "md" ? "px-3.5 py-1.5 text-sm" : "px-2.5 py-1 text-xs",
               active ? "bg-surface text-ink shadow-card ring-1 ring-line" : "text-ink-3 hover:text-ink"
             )}

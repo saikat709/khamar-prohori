@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { WifiOff, RefreshCw, Download, X, Share, PlusSquare, Smartphone, Sparkles } from "lucide-react";
+import { WifiOff, RefreshCw, Download, X, Share, PlusSquare, Smartphone } from "lucide-react";
 import { useLanguage } from "@/lib/LanguageContext";
 import { usePwa } from "@/lib/PwaContext";
 import { useLiveData } from "@/lib/LiveDataContext";
@@ -77,7 +77,7 @@ export function UpdateBar() {
   if (!updateReady) return null;
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-info/20 bg-info-soft px-4 py-2.5 text-sm text-ink-2 sm:px-6 lg:px-8" role="status">
-      <Sparkles className="h-4 w-4 shrink-0 text-info" />
+      <Smartphone className="h-4 w-4 shrink-0 text-info" />
       <span className="flex-1">{t("update_ready")}</span>
       <button onClick={applyUpdate} className="btn btn-sm btn-primary">
         <RefreshCw className="h-3.5 w-3.5" />

@@ -52,7 +52,7 @@ export function ZoneOccupancy({ embedded = false }: { embedded?: boolean }) {
               <span className="font-bold text-ink tabular">{num(v, 1)}%</span>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-surface-3">
-              <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${Math.max(v, 1)}%` }} />
+              <div className="h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${Math.max(v, 1)}%` }} />
             </div>
           </li>
         );

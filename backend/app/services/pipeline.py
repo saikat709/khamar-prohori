@@ -71,6 +71,9 @@ class LivestockPipeline:
 
         # Latest frame buffer for zero-lag MJPEG streaming
         self._latest_jpeg: Optional[bytes] = None
+        self._frame_seq: int = 0
+        self._frame_waiters: Set[asyncio.Event] = set()
+        self._client_overlays: bool = False
         self._show_heatmap_overlay: bool = False
         self._is_enhanced: bool = False
         self._show_boxes: bool = True
@@ -79,6 +82,17 @@ class LivestockPipeline:
         self._show_flow: bool = False
         self._show_zones: bool = False
         self._box_shape: str = "box"
+
+        # Decoupled inference worker state (latest-frame-wins, never blocks capture)
+        self._inference_thread: Optional[threading.Thread] = None
+        self._inference_event = threading.Event()
+        self._inference_busy: bool = False
+        self._pending_inference: Optional[Tuple[np.ndarray, float, int]] = None
+        self._latest_tracks: List[AnimalTrackState] = []
+        self._latest_immobile_cands: List[Dict[str, Any]] = []
+        self._latest_clusters: Optional[List[Any]] = None
+        self._latest_density_info: Dict[str, Any] = {"count": 0, "uncertainty": 0, "method": "box_tracking"}
+        self._latest_overlay: Dict[str, Any] = {"tracks": [], "clusters": [], "zones": []}
 
         # Live stats cache
         self._latest_stats: Dict[str, Any] = {
@@ -144,14 +158,18 @@ class LivestockPipeline:
         self.anomaly_detector = AnomalyDetector(thresholds, profile)
 
         self.running = True
+        self._inference_thread = threading.Thread(target=self._inference_loop, name="LivestockInferenceWorker", daemon=True)
+        self._inference_thread.start()
         self._thread = threading.Thread(target=self._run_loop, name="LivestockPipelineWorker", daemon=True)
         self._thread.start()
-        logger.info("ChickCheck Livestock Pipeline running.")
+        logger.info("ChickCheck Livestock Pipeline running (decoupled capture + inference).")
 
     def stop(self) -> None:
         """Gracefully halts pipeline, releases video sources, and flushes resources."""
         logger.info("Stopping Livestock Pipeline...")
         self.running = False
+        self._inference_event.set()
+        self._notify_frame_waiters()
         try:
             self._broadcast_sse("shutdown", {"status": "stopped"})
         except Exception:
@@ -159,6 +177,8 @@ class LivestockPipeline:
 
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=2.0)
+        if self._inference_thread and self._inference_thread.is_alive():
+            self._inference_thread.join(timeout=2.0)
 
         if self.source:
             try:
@@ -174,7 +194,6 @@ class LivestockPipeline:
         frame_counter = 0
         fps_timer = time.time()
         fps_frame_count = 0
-        last_db_flock_save = 0.0
         last_retention_check = time.time()
 
         while self.running:
@@ -188,7 +207,7 @@ class LivestockPipeline:
                 frame_counter += 1
                 fps_frame_count += 1
 
-                # Calculate pipeline FPS
+                # Calculate capture/stream FPS
                 now = time.time()
                 if now - fps_timer >= 1.0:
                     self.current_fps = fps_frame_count / (now - fps_timer)
@@ -198,56 +217,131 @@ class LivestockPipeline:
                 # Add raw frame to ring buffer for pre-incident clip generation
                 self.recorder.add_frame(raw_frame, ts, fps=self.source.fps)
 
-                # Frame decimation: only run inference on every Nth frame
+                # Hand off latest frame to background inference worker without blocking video stream
                 is_inference_frame = (frame_counter % max(1, settings.PROCESS_EVERY_N) == 0)
+                if is_inference_frame and self.detector is not None and not self._inference_busy:
+                    with self._lock:
+                        self._pending_inference = (raw_frame.copy(), ts, frame_counter)
+                    self._inference_event.set()
 
-                active_tracks: List[AnimalTrackState] = []
-                animal_bboxes: Dict[int, Tuple[float, float, float, float]] = {}
-
-                if is_inference_frame and self.detector is not None:
-                    # Run YOLO11 + ByteTrack with low-res CLAHE enhancement
-                    detections, was_enhanced = self.detector.track(
-                        raw_frame,
-                        imgsz=settings.INFER_IMGSZ,
-                        conf=settings.CONF_THRESHOLD,
-                        enhance_low_res=settings.ENHANCE_LOW_RES,
-                        max_det=settings.MAX_DET,
+                # Read latest inference results atomically
+                with self._lock:
+                    active_tracks = list(self._latest_tracks)
+                    flock_status = self._latest_stats.get("status", "healthy")
+                    flock_health_score = self._latest_stats.get("flock_health_score", 100.0)
+                    clusters = self._latest_clusters
+                    immobile_cands = list(self._latest_immobile_cands)
+                    density_info = dict(self._latest_density_info)
+                    use_client_overlays = (
+                        self._client_overlays
+                        and not self._show_heatmap_overlay
+                        and not self._show_flow
                     )
-                    self._is_enhanced = was_enhanced
 
-                    # Update track states (two-pass id association, thresholds computed once per frame)
-                    idle_thr = settings.get_active_thresholds().inactivity_speed_norm
-                    matched = self.tracker_pool.update_detections(
-                        detections, ts, idle_speed_threshold_norm=idle_thr, frame=raw_frame
-                    )
-                    for det, track in matched:
-                        bbox = det["bbox"]
-                        animal_bboxes[track.animal_id] = bbox
-
-                        # Optional crop classification if classifier model is loaded
-                        if self.detector.classifier is not None and (frame_counter % 10 == 0):
-                            x1, y1, x2, y2 = map(int, bbox)
-                            h, w = raw_frame.shape[:2]
-                            crop = raw_frame[max(0, y1):min(h, y2), max(0, x1):min(w, x2)]
-                            if crop.size > 0:
-                                track.cls_prob_healthy = self.detector.classify_crop(crop)
-
-                        # Compute individual health score
-                        compute_animal_health_score(track, track.cls_prob_healthy)
-
-                    # Prune lost tracks
-                    self.tracker_pool.prune_lost_tracks(ts)
-                    active_tracks = self.tracker_pool.get_active_tracks()
-
-                    # Update Heatmap
-                    centroids = [t.last_centroid for t in active_tracks]
-                    self.heatmap.update(centroids, raw_frame.shape[1], raw_frame.shape[0])
+                if use_client_overlays:
+                    # Stream clean video (cap width at 1280px for bandwidth efficiency)
+                    ih, iw = raw_frame.shape[:2]
+                    if iw > 1280:
+                        scale = 1280.0 / iw
+                        stream_frame = cv2.resize(raw_frame, (1280, int(ih * scale)), interpolation=cv2.INTER_AREA)
+                    else:
+                        stream_frame = raw_frame
                 else:
-                    active_tracks = self.tracker_pool.get_active_tracks()
-                    for t in active_tracks:
-                        animal_bboxes[t.animal_id] = t.last_bbox
+                    # Server-side annotated frame (used when heatmap/flow or legacy mode is active)
+                    stream_frame = FrameAnnotator.annotate(
+                        frame=raw_frame,
+                        tracks=active_tracks,
+                        flock_status=flock_status,
+                        flock_health_score=flock_health_score,
+                        fps=self.current_fps,
+                        timestamp=ts,
+                        species=settings.SPECIES,
+                        heatmap=self.heatmap,
+                        show_heatmap=self._show_heatmap_overlay,
+                        was_enhanced=self._is_enhanced,
+                        clusters=clusters,
+                        show_boxes=self._show_boxes,
+                        show_trails=self._show_trails,
+                        show_clusters=self._show_clusters,
+                        box_shape=self._box_shape,
+                        show_flow=self._show_flow,
+                        flow_analyzer=self.flow_analyzer,
+                        zone_manager=self.zone_manager,
+                        show_zones=self._show_zones,
+                        immobile_candidates=immobile_cands,
+                        density_info=density_info,
+                    )
 
-                # Compute aggregate flock metrics
+                encode_param = [int(cv2.IMWRITE_JPEG_QUALITY), 78]
+                success, encoded_jpg = cv2.imencode(".jpg", stream_frame, encode_param)
+                if success:
+                    with self._lock:
+                        self._latest_jpeg = encoded_jpg.tobytes()
+                        self._frame_seq += 1
+                    self._notify_frame_waiters()
+
+                # Run file retention cleanup once per hour
+                if now - last_retention_check >= 3600.0:
+                    last_retention_check = now
+                    threading.Thread(target=VideoClipRecorder.cleanup_retention, args=(settings.RETENTION_DAYS,), daemon=True).start()
+
+            except Exception as e:
+                logger.error(f"Error in pipeline capture loop: {e}", exc_info=True)
+                time.sleep(0.5)
+
+    def _inference_loop(self) -> None:
+        """Dedicated background worker for YOLO+ByteTrack, optical flow, and anomaly detection."""
+        last_db_flock_save = 0.0
+
+        while self.running:
+            self._inference_event.wait(timeout=0.5)
+            self._inference_event.clear()
+            if not self.running:
+                break
+
+            with self._lock:
+                item = self._pending_inference
+                self._pending_inference = None
+
+            if item is None or self.detector is None:
+                continue
+
+            raw_frame, ts, frame_counter = item
+            self._inference_busy = True
+            try:
+                detections, was_enhanced = self.detector.track(
+                    raw_frame,
+                    imgsz=settings.INFER_IMGSZ,
+                    conf=settings.CONF_THRESHOLD,
+                    enhance_low_res=settings.ENHANCE_LOW_RES,
+                    max_det=settings.MAX_DET,
+                )
+                self._is_enhanced = was_enhanced
+
+                idle_thr = settings.get_active_thresholds().inactivity_speed_norm
+                matched = self.tracker_pool.update_detections(
+                    detections, ts, idle_speed_threshold_norm=idle_thr, frame=raw_frame
+                )
+                animal_bboxes: Dict[int, Tuple[float, float, float, float]] = {}
+                for det, track in matched:
+                    bbox = det["bbox"]
+                    animal_bboxes[track.animal_id] = bbox
+
+                    if self.detector.classifier is not None and (frame_counter % 10 == 0):
+                        x1, y1, x2, y2 = map(int, bbox)
+                        fh, fw = raw_frame.shape[:2]
+                        crop = raw_frame[max(0, y1):min(fh, y2), max(0, x1):min(fw, x2)]
+                        if crop.size > 0:
+                            track.cls_prob_healthy = self.detector.classify_crop(crop)
+
+                    compute_animal_health_score(track, track.cls_prob_healthy)
+
+                self.tracker_pool.prune_lost_tracks(ts)
+                active_tracks = self.tracker_pool.get_active_tracks()
+
+                centroids = [t.last_centroid for t in active_tracks]
+                self.heatmap.update(centroids, raw_frame.shape[1], raw_frame.shape[0])
+
                 h, w = raw_frame.shape[:2]
                 flock_metrics = compute_flock_metrics(
                     active_tracks,
@@ -256,28 +350,19 @@ class LivestockPipeline:
                     inactivity_speed_norm=settings.get_active_thresholds().inactivity_speed_norm,
                 )
 
-                # Optical flow (dense flock motion energy independent of per-bird IDs)
                 flow_metrics = self.flow_analyzer.update(raw_frame)
-
-                # Density counter (dual regime: box tracking vs plumage density map)
                 density_est = self.density_counter.estimate(
                     raw_frame,
                     box_count=len(active_tracks),
                     tracks=active_tracks,
                 )
-
-                # Immobile bird candidate detector (stationary plumage blob over time)
                 immobile_cands = self.immobile_detector.update(
                     raw_frame,
                     timestamp=ts,
                     active_flock_motion=(flow_metrics["activity_index"] > 25.0),
                 )
-
-                # Barn Zones occupancy
-                centroids = [t.last_centroid for t in active_tracks]
                 zone_occupancy = self.zone_manager.compute_zone_occupancy(centroids, (w, h))
 
-                # Inject robust commercial flock metrics
                 flock_metrics["optical_flow_activity"] = flow_metrics["activity_index"]
                 flock_metrics["flow_variance"] = flow_metrics["variance"]
                 flock_metrics["density_regime"] = density_est.regime
@@ -289,21 +374,15 @@ class LivestockPipeline:
                 flock_metrics["smoothed_count"] = density_est.count
                 flock_metrics["zone_occupancy_pcts"] = zone_occupancy
 
-                # Camera operational fault guard check (every 15 frames)
-                cam_fault = None
-                if frame_counter % 15 == 0:
-                    cam_fault = self.camera_guard.check(raw_frame)
+                cam_fault = self.camera_guard.check(raw_frame) if (frame_counter % 15 == 0) else None
 
-                # Anomaly detection & Diurnal baseline evaluation
                 flock_status = "healthy"
                 flock_health_score = 100.0
-
-                if is_inference_frame and self.anomaly_detector is not None:
+                if self.anomaly_detector is not None:
                     db = SessionLocal()
                     try:
                         curr_hour = time.localtime(ts).tm_hour
                         baseline_data = BaselineEngine.get_baseline_for_hour(db, settings.SPECIES, curr_hour)
-
                         findings = self.anomaly_detector.evaluate(
                             current_time=ts,
                             tracks=active_tracks,
@@ -312,7 +391,6 @@ class LivestockPipeline:
                             current_hour=curr_hour,
                         )
 
-                        # Incorporate operational camera faults if detected
                         if cam_fault:
                             findings.append(
                                 AnomalyFinding(
@@ -326,7 +404,6 @@ class LivestockPipeline:
                                 )
                             )
 
-                        # Incorporate immobile bird candidates (mortality/downed screening)
                         if immobile_cands:
                             for cand in immobile_cands:
                                 findings.append(
@@ -348,11 +425,9 @@ class LivestockPipeline:
                             active_flock_anomalies,
                         )
 
-                        # Process findings and dispatch alerts asynchronously
                         if findings:
                             self._schedule_alert_dispatch(findings, raw_frame, animal_bboxes)
 
-                        # Periodic baseline EWMA learning (every ~10s)
                         if frame_counter % 100 == 0 and len(active_tracks) > 0:
                             BaselineEngine.update_baseline_sample(
                                 db,
@@ -363,48 +438,7 @@ class LivestockPipeline:
                             )
                     finally:
                         db.close()
-                else:
-                    with self._lock:
-                        flock_status = self._latest_stats.get("status", "healthy")
-                        flock_health_score = self._latest_stats.get("flock_health_score", 100.0)
 
-                # Render annotated frame with status-colored boxes, trails, HUD, clusters, flow, and zones
-                annotated = FrameAnnotator.annotate(
-                    frame=raw_frame,
-                    tracks=active_tracks,
-                    flock_status=flock_status,
-                    flock_health_score=flock_health_score,
-                    fps=self.current_fps,
-                    timestamp=ts,
-                    species=settings.SPECIES,
-                    heatmap=self.heatmap,
-                    show_heatmap=self._show_heatmap_overlay,
-                    was_enhanced=self._is_enhanced,
-                    clusters=flock_metrics.get("clusters"),
-                    show_boxes=self._show_boxes,
-                    show_trails=self._show_trails,
-                    show_clusters=self._show_clusters,
-                    box_shape=self._box_shape,
-                    show_flow=self._show_flow,
-                    flow_analyzer=self.flow_analyzer,
-                    zone_manager=self.zone_manager,
-                    show_zones=self._show_zones,
-                    immobile_candidates=immobile_cands,
-                    density_info={
-                        "count": density_est.count,
-                        "uncertainty": density_est.uncertainty,
-                        "method": density_est.method,
-                    },
-                )
-
-                # Encode JPEG for MJPEG stream
-                encode_param = [int(cv2.IMWRITE_JPEG_QUALITY), 80]
-                success, encoded_jpg = cv2.imencode(".jpg", annotated, encode_param)
-                if success:
-                    with self._lock:
-                        self._latest_jpeg = encoded_jpg.tobytes()
-
-                # Update cache of latest stats
                 stats_dict = {
                     "species": settings.SPECIES,
                     "count": flock_metrics["count"],
@@ -432,24 +466,82 @@ class LivestockPipeline:
                     "zone_occupancy": zone_occupancy,
                     "immobile_candidates_count": len(immobile_cands),
                 }
-                with self._lock:
-                    self._latest_stats = stats_dict
 
-                # Broadcast metrics tick via SSE (once per second)
+                overlay_payload = self._build_overlay_payload(
+                    active_tracks, w, h, flock_metrics.get("clusters") or []
+                )
+
+                with self._lock:
+                    self._latest_tracks = list(active_tracks)
+                    self._latest_immobile_cands = list(immobile_cands)
+                    self._latest_clusters = flock_metrics.get("clusters")
+                    self._latest_density_info = {
+                        "count": density_est.count,
+                        "uncertainty": density_est.uncertainty,
+                        "method": density_est.method,
+                    }
+                    self._latest_stats = stats_dict
+                    self._latest_overlay = overlay_payload
+
+                self._broadcast_sse("overlay_tick", overlay_payload)
+
+                now = time.time()
                 if now - last_db_flock_save >= 1.0:
                     last_db_flock_save = now
                     self._broadcast_sse("metrics_tick", stats_dict)
-                    # Persist periodic snapshot to DB in background
                     self._persist_flock_snapshot(stats_dict, active_tracks)
 
-                # Run file retention cleanup once per hour
-                if now - last_retention_check >= 3600.0:
-                    last_retention_check = now
-                    threading.Thread(target=VideoClipRecorder.cleanup_retention, args=(settings.RETENTION_DAYS,), daemon=True).start()
-
             except Exception as e:
-                logger.error(f"Error in pipeline loop: {e}", exc_info=True)
-                time.sleep(0.5)
+                logger.error(f"Error in inference worker: {e}", exc_info=True)
+            finally:
+                self._inference_busy = False
+
+    def _build_overlay_payload(
+        self,
+        tracks: List[AnimalTrackState],
+        w: int,
+        h: int,
+        clusters: List[Any],
+    ) -> Dict[str, Any]:
+        """Builds compact normalized [0..1] overlay coordinates for client-side canvas rendering."""
+        fw = float(max(1, w))
+        fh = float(max(1, h))
+        track_items = []
+        for t in tracks:
+            x1, y1, x2, y2 = t.last_bbox
+            trail_pts = [
+                [round(pt[0] / fw, 4), round(pt[1] / fh, 4)]
+                for pt in list(t.trail)[-15:]
+            ]
+            track_items.append({
+                "id": t.animal_id,
+                "bbox": [round(x1 / fw, 4), round(y1 / fh, 4), round(x2 / fw, 4), round(y2 / fh, 4)],
+                "status": t.status,
+                "health": round(t.health_score, 0),
+                "trail": trail_pts,
+            })
+
+        cluster_items = []
+        for cl in clusters:
+            if isinstance(cl, dict) and "centroid" in cl:
+                cx, cy = cl["centroid"]
+                cluster_items.append({
+                    "cx": round(cx / fw, 4),
+                    "cy": round(cy / fh, 4),
+                    "r": round(float(cl.get("radius", 60.0)) / fw, 4),
+                    "size": cl.get("size", 0),
+                })
+
+        zone_items = []
+        for z in getattr(self.zone_manager, "zones", []):
+            pts = getattr(z, "polygon", None) or getattr(z, "points", None)
+            if pts:
+                zone_items.append({
+                    "name": getattr(z, "name", "Zone"),
+                    "points": [[round(p[0] / fw, 4), round(p[1] / fh, 4)] for p in pts],
+                })
+
+        return {"tracks": track_items, "clusters": cluster_items, "zones": zone_items}
 
     def _persist_flock_snapshot(self, stats: Dict[str, Any], tracks: List[AnimalTrackState]) -> None:
         """Saves current metrics to SQLite/Postgres."""
@@ -559,6 +651,38 @@ class LivestockPipeline:
         with self._lock:
             return self._latest_jpeg
 
+    def _notify_frame_waiters(self) -> None:
+        if self._loop and self._loop.is_running() and self._frame_waiters:
+            self._loop.call_soon_threadsafe(self._set_frame_events)
+
+    def _set_frame_events(self) -> None:
+        for ev in list(self._frame_waiters):
+            ev.set()
+
+    async def wait_for_next_frame(self, last_seq: int, timeout: float = 0.5) -> Tuple[int, Optional[bytes]]:
+        with self._lock:
+            if self._frame_seq != last_seq and self._latest_jpeg is not None:
+                return self._frame_seq, self._latest_jpeg
+
+        ev = asyncio.Event()
+        self._frame_waiters.add(ev)
+        try:
+            with self._lock:
+                if self._frame_seq != last_seq and self._latest_jpeg is not None:
+                    return self._frame_seq, self._latest_jpeg
+            try:
+                await asyncio.wait_for(ev.wait(), timeout=timeout)
+            except asyncio.TimeoutError:
+                pass
+            with self._lock:
+                return self._frame_seq, self._latest_jpeg
+        finally:
+            self._frame_waiters.discard(ev)
+
+    def get_latest_overlay(self) -> Dict[str, Any]:
+        with self._lock:
+            return dict(self._latest_overlay)
+
     def get_latest_stats(self) -> Dict[str, Any]:
         with self._lock:
             return dict(self._latest_stats)
@@ -578,6 +702,7 @@ class LivestockPipeline:
         show_clusters: Optional[bool] = None,
         show_flow: Optional[bool] = None,
         show_zones: Optional[bool] = None,
+        client_overlays: Optional[bool] = None,
     ) -> None:
         if show_boxes is not None:
             self._show_boxes = show_boxes
@@ -591,6 +716,8 @@ class LivestockPipeline:
             self._show_flow = show_flow
         if show_zones is not None:
             self._show_zones = show_zones
+        if client_overlays is not None:
+            self._client_overlays = client_overlays
 
 
 # Global pipeline singleton

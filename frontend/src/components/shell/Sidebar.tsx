@@ -47,7 +47,7 @@ export function SidebarContent({
           <LogoMark className="h-9 w-9 shrink-0" />
           {!collapsed && (
             <div className="min-w-0 leading-tight">
-              <div className="text-[15px] font-extrabold tracking-tight text-white">{t("app_title")}</div>
+              <div className="text-[15px] font-semibold tracking-tight text-white">{t("app_title")}</div>
               <div className="text-[11px] font-medium text-[#A9C2AF]">{t("app_tagline")}</div>
             </div>
           )}
@@ -59,7 +59,7 @@ export function SidebarContent({
         {NAV.map((group) => (
           <div key={group.key} className="mb-5 last:mb-0">
             {!collapsed ? (
-              <div className="mb-1.5 px-2.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#7FA08A]">{t(group.key)}</div>
+              <div className="mb-2 px-2.5 text-xs font-medium text-[#7FA08A]">{t(group.key)}</div>
             ) : (
               <div className="mx-auto mb-2 h-px w-6 bg-white/10" />
             )}
@@ -76,7 +76,7 @@ export function SidebarContent({
                       title={collapsed ? t(item.key) : undefined}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "group relative flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-150",
+                        "group relative flex items-center gap-3 rounded-xl text-sm font-medium transition-colors duration-150",
                         collapsed ? "h-10 justify-center" : "h-11 px-2.5 lg:h-10",
                         active ? "bg-white/[0.11] text-white" : "text-[#BFD0C3] hover:bg-white/[0.06] hover:text-white"
                       )}

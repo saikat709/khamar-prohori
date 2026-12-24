@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Maximize2, Minimize2, Pause, Play, RefreshCw, Sparkles, VideoOff, WifiOff } from "lucide-react";
+import { Maximize2, Minimize2, Pause, Play, RefreshCw, SlidersHorizontal, VideoOff, WifiOff } from "lucide-react";
 import { useLanguage } from "@/lib/LanguageContext";
 import { useLiveData } from "@/lib/LiveDataContext";
 import { usePwa } from "@/lib/PwaContext";
@@ -85,12 +85,14 @@ export function VideoStream({
   className?: string;
 }) {
   const { t, num } = useLanguage();
-  const { stats } = useLiveData();
+  const { stats, overlay } = useLiveData();
   const { online } = usePwa();
   const [error, setError] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [nonce, setNonce] = useState(() => Date.now());
   const frameRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   // Playback intent vs. environment: the <img> only exists while all allow it,
   // so the MJPEG connection is genuinely closed whenever we are not showing it.
@@ -138,20 +140,17 @@ export function VideoStream({
     };
   }, [pseudoFull]);
 
-  // A new URL re-applies overlay flags on the backend and restarts the MJPEG stream.
+  // Only pixel-level server overlays (heatmap, optical flow) require restarting the stream.
+  // Boxes, trails, clusters, and zones are rendered instantaneously on the client <canvas>.
   const src = useMemo(() => {
     const q = new URLSearchParams({
+      client_overlays: "true",
       heatmap: String(prefs.heatmap),
-      show_boxes: String(prefs.show_boxes),
-      box_shape: prefs.box_shape,
       show_flow: String(prefs.show_flow),
-      show_zones: String(prefs.show_zones),
-      show_trails: String(prefs.show_trails),
-      show_clusters: String(prefs.show_clusters),
       _t: String(nonce),
     });
     return `/api/stream/video?${q.toString()}`;
-  }, [prefs, nonce]);
+  }, [prefs.heatmap, prefs.show_flow, nonce]);
 
   const isFull = pseudoFull || nativeFull;
   const active = ready && wanted === true && online && !hidden && (!offscreen || isFull);
@@ -160,6 +159,136 @@ export function VideoStream({
     setError(false);
     setLoaded(false);
   }, [src, active]);
+
+  // Draw crisp, zero-reconnect client-side overlays on the <canvas>
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const img = imgRef.current;
+    if (!canvas || !img || !active || !loaded) return;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const rect = img.getBoundingClientRect();
+    const cw = Math.max(1, Math.round(rect.width));
+    const ch = Math.max(1, Math.round(rect.height));
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+    ctx.clearRect(0, 0, cw, ch);
+
+    // Compute fitted image bounds inside object-contain
+    const nw = img.naturalWidth || cw;
+    const nh = img.naturalHeight || ch;
+    const scale = Math.min(cw / nw, ch / nh);
+    const dw = nw * scale;
+    const dh = nh * scale;
+    const ox = (cw - dw) / 2;
+    const oy = (ch - dh) / 2;
+
+    if (prefs.show_zones && overlay.zones?.length) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(159, 211, 255, 0.85)";
+      ctx.fillStyle = "rgba(159, 211, 255, 0.10)";
+      ctx.lineWidth = 1.5;
+      for (const z of overlay.zones) {
+        if (!z.points.length) continue;
+        ctx.beginPath();
+        z.points.forEach(([px, py], idx) => {
+          const x = ox + px * dw;
+          const y = oy + py * dh;
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (prefs.show_clusters && overlay.clusters?.length) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 167, 38, 0.9)";
+      ctx.fillStyle = "rgba(255, 167, 38, 0.14)";
+      ctx.lineWidth = 2;
+      for (const cl of overlay.clusters) {
+        const cx = ox + cl.cx * dw;
+        const cy = oy + cl.cy * dh;
+        const r = Math.max(12, cl.r * dw);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (prefs.show_trails && overlay.tracks?.length) {
+      ctx.save();
+      ctx.lineWidth = 1.5;
+      for (const tr of overlay.tracks) {
+        if (!tr.trail || tr.trail.length < 2) continue;
+        ctx.strokeStyle = tr.status === "critical" ? "rgba(255,77,77,0.8)" : tr.status === "warning" ? "rgba(255,193,7,0.8)" : "rgba(74,222,128,0.75)";
+        ctx.beginPath();
+        tr.trail.forEach(([tx, ty], idx) => {
+          const x = ox + tx * dw;
+          const y = oy + ty * dh;
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (prefs.show_boxes && overlay.tracks?.length) {
+      ctx.save();
+      ctx.font = "600 10px ui-sans-serif, system-ui, sans-serif";
+      for (const tr of overlay.tracks) {
+        const [nx1, ny1, nx2, ny2] = tr.bbox;
+        const x1 = ox + nx1 * dw;
+        const y1 = oy + ny1 * dh;
+        const w = Math.max(2, (nx2 - nx1) * dw);
+        const h = Math.max(2, (ny2 - ny1) * dh);
+        const color =
+          tr.status === "critical" ? "#ff4d4d" : tr.status === "warning" ? "#fbbf24" : "#4ade80";
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+
+        if (prefs.box_shape === "ellipse") {
+          ctx.beginPath();
+          ctx.ellipse(x1 + w / 2, y1 + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (prefs.box_shape === "solid") {
+          ctx.fillStyle = `${color}28`;
+          ctx.fillRect(x1, y1, w, h);
+          ctx.strokeRect(x1, y1, w, h);
+        } else if (prefs.box_shape === "corners" || prefs.box_shape === "reticle") {
+          const len = Math.max(4, Math.min(w, h) * 0.28);
+          ctx.beginPath();
+          ctx.moveTo(x1, y1 + len); ctx.lineTo(x1, y1); ctx.lineTo(x1 + len, y1);
+          ctx.moveTo(x1 + w - len, y1); ctx.lineTo(x1 + w, y1); ctx.lineTo(x1 + w, y1 + len);
+          ctx.moveTo(x1, y1 + h - len); ctx.lineTo(x1, y1 + h); ctx.lineTo(x1 + len, y1 + h);
+          ctx.moveTo(x1 + w - len, y1 + h); ctx.lineTo(x1 + w, y1 + h); ctx.lineTo(x1 + w, y1 + h - len);
+          ctx.stroke();
+        } else {
+          ctx.strokeRect(x1, y1, w, h);
+        }
+
+        if (!compact && w > 18) {
+          const label = `#${tr.id}`;
+          ctx.fillStyle = "rgba(0,0,0,0.6)";
+          ctx.fillRect(x1, Math.max(0, y1 - 13), ctx.measureText(label).width + 6, 13);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(label, x1 + 3, Math.max(10, y1 - 3));
+        }
+      }
+      ctx.restore();
+    }
+  }, [overlay, prefs, active, loaded, compact]);
 
   const retry = () => {
     setError(false);
@@ -243,12 +372,17 @@ export function VideoStream({
             )}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
+              ref={imgRef}
               src={src}
               alt={t("video_panel_title")}
               onLoad={() => setLoaded(true)}
               onError={() => setError(true)}
               className="h-full w-full object-contain"
               decoding="async"
+            />
+            <canvas
+              ref={canvasRef}
+              className="pointer-events-none absolute inset-0 h-full w-full"
             />
           </>
         )}
@@ -266,7 +400,7 @@ export function VideoStream({
             </span>
             {!compact && stats.is_enhanced && (
               <span className={cn(chip, "hidden items-center gap-1 text-[#9FD3FF] sm:inline-flex")}>
-                <Sparkles className="h-3 w-3" />
+                <SlidersHorizontal className="h-3 w-3" />
                 {t("video_enhanced")}
               </span>
             )}

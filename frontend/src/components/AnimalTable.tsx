@@ -100,7 +100,7 @@ export function AnimalTable({ animals, loading, onSelectAnimal }: AnimalTablePro
           </ul>
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="border-y border-line bg-surface-2/70 text-[11px] font-semibold uppercase tracking-wider text-ink-3">
+              <thead className="border-y border-line bg-surface-2/70 text-xs font-medium text-ink-3">
                 <tr>
                   <th className="px-5 py-2.5">{t("table_col_id")}</th>
                   <th className="px-3 py-2.5">{t("table_col_species")}</th>

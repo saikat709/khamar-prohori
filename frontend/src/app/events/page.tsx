@@ -134,7 +134,7 @@ function EventsInner() {
                 resetPage();
               }}
               className={cn(
-                "card flex items-center gap-3 p-3 text-left transition-all hover:-translate-y-0.5 hover:shadow-raised sm:p-4",
+                "card flex items-center gap-3 p-3 text-left transition-colors hover:border-line-strong hover:bg-surface-2/40 sm:p-4",
                 active && "ring-2 ring-brand"
               )}
               aria-pressed={active}
@@ -143,7 +143,7 @@ function EventsInner() {
                 <s.icon className="h-4 w-4" />
               </span>
               <span className="min-w-0">
-                <span className="block text-xl font-extrabold leading-none text-ink tabular">
+                <span className="block text-xl font-semibold leading-none text-ink tabular">
                   {sevCounts && sevCounts[s.id] >= 0 ? `${num(sevCounts[s.id])}${sevCounts[s.id] >= 200 ? "+" : ""}` : "–"}
                 </span>
                 <span className="mt-1 block truncate text-[11px] font-medium text-ink-3">

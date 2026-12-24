@@ -33,7 +33,7 @@ export function ThermalCard() {
           <>
             <div className="flex items-end justify-between gap-3">
               <div className="tabular">
-                <span className="text-3xl font-extrabold tracking-tight text-ink">{num(ci * 100)}</span>
+                <span className="text-3xl font-semibold tracking-tight text-ink">{num(ci * 100)}</span>
                 <span className="ml-1 text-sm font-semibold text-ink-3">/ {num(100)}</span>
               </div>
               <span
@@ -50,7 +50,7 @@ export function ThermalCard() {
             {/* Scale with thresholds at 30 / 50 */}
             <div className="relative mt-3 h-2 w-full rounded-full bg-surface-3">
               <div
-                className={cn("h-full rounded-full transition-all duration-700", tone === "ok" ? "bg-ok" : tone === "warn" ? "bg-warn" : "bg-crit")}
+                className={cn("h-full rounded-full transition-[width] duration-500", tone === "ok" ? "bg-ok" : tone === "warn" ? "bg-warn" : "bg-crit")}
                 style={{ width: `${Math.max(2, Math.min(100, ci * 100))}%` }}
               />
               <span className="absolute top-[-3px] h-[14px] w-px bg-ink-3/50" style={{ left: "30%" }} />

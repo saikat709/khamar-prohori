@@ -60,13 +60,13 @@ export function StatTile({
       ) : (
         <>
           <div className="mt-2 flex items-baseline gap-1.5 tabular">
-            <span className="text-[22px] font-extrabold leading-none tracking-tight text-ink sm:text-[26px]">{value}</span>
+            <span className="text-[22px] font-semibold leading-none tracking-tight text-ink sm:text-[26px]">{value}</span>
             {suffix && <span className="text-sm font-semibold text-ink-3">{suffix}</span>}
             {unit && <span className="text-xs font-medium text-ink-3">{unit}</span>}
           </div>
           {meter !== undefined && (
             <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-3" aria-hidden>
-              <div className={cn("h-full rounded-full transition-all duration-700", toneBar)} style={{ width: `${Math.max(2, Math.min(100, meter))}%` }} />
+              <div className={cn("h-full rounded-full transition-[width] duration-500", toneBar)} style={{ width: `${Math.max(2, Math.min(100, meter))}%` }} />
             </div>
           )}
           {caption && <p className="mt-2 truncate text-xs text-ink-3">{caption}</p>}
@@ -81,7 +81,7 @@ export function StatTile({
     className
   );
   return href ? (
-    <Link href={href} className={cn(cls, "transition-all hover:-translate-y-0.5 hover:shadow-raised hover:border-line-strong")}>
+    <Link href={href} className={cn(cls, "transition-colors hover:border-line-strong hover:bg-surface-2/40")}>
       {body}
     </Link>
   ) : (

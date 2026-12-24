@@ -112,7 +112,7 @@ export function AnimalDetailDrawer({ animalId, onClose }: AnimalDetailDrawerProp
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <div>
             <div className="eyebrow">{t("drawer_profile")}</div>
-            <h2 className="mt-0.5 text-xl font-extrabold tracking-tight text-ink tabular">
+            <h2 className="mt-0.5 text-xl font-semibold tracking-tight text-ink tabular">
               {t("table_col_id")} #{animalId}
             </h2>
           </div>
@@ -140,7 +140,7 @@ export function AnimalDetailDrawer({ animalId, onClose }: AnimalDetailDrawerProp
                   <span className="text-xs font-semibold text-ink-2">{t("table_col_health")}</span>
                   <StatusPill status={detail.status} />
                 </div>
-                <div className="mt-1 text-3xl font-extrabold text-ink tabular">
+                <div className="mt-1 text-3xl font-semibold text-ink tabular">
                   {num(detail.health_score)} <span className="text-sm font-semibold text-ink-3">/ {num(100)}</span>
                 </div>
                 <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-surface-3">
