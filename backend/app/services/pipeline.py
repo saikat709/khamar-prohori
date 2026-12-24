@@ -211,6 +211,7 @@ class LivestockPipeline:
                         imgsz=settings.INFER_IMGSZ,
                         conf=settings.CONF_THRESHOLD,
                         enhance_low_res=settings.ENHANCE_LOW_RES,
+                        max_det=settings.MAX_DET,
                     )
                     self._is_enhanced = was_enhanced
 

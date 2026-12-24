@@ -21,6 +21,7 @@ import {
 import { useLanguage } from "@/lib/LanguageContext";
 import { useLiveData } from "@/lib/LiveDataContext";
 import { cn } from "@/lib/format";
+import { MarkdownText } from "@/components/chat/MarkdownText";
 
 interface Message {
   id: string;
@@ -327,23 +328,8 @@ export function SohayokWidget() {
                       : "bg-surface border border-line text-ink rounded-bl-sm"
                   )}
                 >
-                  {/* Message Content with simple markdown rendering */}
-                  <div className="space-y-1.5 whitespace-pre-wrap text-[13px]">
-                    {m.content.split("\n").map((line, idx) => {
-                      if (line.startsWith("### ")) {
-                        return <h4 key={idx} className="font-bold text-sm text-brand-strong dark:text-brand-soft mt-2">{line.replace("### ", "")}</h4>;
-                      }
-                      if (line.startsWith("- ") || line.startsWith("* ")) {
-                        return (
-                          <div key={idx} className="flex gap-2 pl-1">
-                            <span className="text-brand font-bold">•</span>
-                            <span>{line.substring(2)}</span>
-                          </div>
-                        );
-                      }
-                      return <p key={idx}>{line}</p>;
-                    })}
-                  </div>
+                  {/* Message Content with markdown rendering */}
+                  <MarkdownText content={m.content} isUser={m.role === "user"} />
 
                   {/* Sources pill if returned */}
                   {m.sources && m.sources.length > 0 && (

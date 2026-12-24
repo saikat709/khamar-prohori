@@ -145,6 +145,7 @@ class LivestockDetector:
         imgsz: int = 640,
         conf: float = 0.25,
         enhance_low_res: bool = True,
+        max_det: Optional[int] = None,
     ) -> Tuple[List[Dict[str, Any]], bool]:
         was_enhanced = False
         input_frame = frame
@@ -156,6 +157,7 @@ class LivestockDetector:
         active = settings.get_active_species_list()
         is_poultry = any(sp in POULTRY_SPECIES for sp in active)
         effective_conf = self._effective_conf(conf, h, w, was_enhanced, is_poultry)
+        effective_max_det = max_det if max_det is not None else settings.MAX_DET
 
         results = self.model.track(
             source=input_frame,
@@ -163,6 +165,7 @@ class LivestockDetector:
             imgsz=imgsz,
             conf=effective_conf,
             iou=0.55 if is_poultry else 0.7,
+            max_det=effective_max_det,
             classes=self.target_class_ids,
             tracker=self._tracker_cfg,
             device=self.device,

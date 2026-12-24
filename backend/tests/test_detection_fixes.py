@@ -98,3 +98,24 @@ def test_missing_id_matches_nearest_not_first():
                             {"id": 2, "bbox": box(150, 100), "species": "chicken"}], 0.0)
     pairs = pool.update_detections([{"id": None, "bbox": box(152, 100), "species": "chicken"}], 0.1)
     assert pairs[0][1].animal_id == 2  # old code returned track 1 (first within range)
+
+
+def test_track_forwards_max_det(monkeypatch):
+    captured = {}
+
+    class _TrackingFakeModel(_FakeModel):
+        def track(self, **kwargs):
+            captured.update(kwargs)
+            return []
+
+    d = make_detector({0: "chicken"}, monkeypatch)
+    d.model = _TrackingFakeModel({0: "chicken"})
+    d.device = "cpu"
+    d._tracker_cfg = "bytetrack.yaml"
+    from backend.app.vision.enhancer import AdaptiveImageEnhancer
+    d.enhancer = AdaptiveImageEnhancer()
+
+    frame = np.zeros((640, 640, 3), dtype=np.uint8)
+    d.track(frame, imgsz=640, conf=0.25, enhance_low_res=False)
+    assert captured["max_det"] == settings.MAX_DET
+    assert settings.MAX_DET == 1500

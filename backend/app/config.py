@@ -133,6 +133,7 @@ class Settings(BaseSettings):
     PROCESS_EVERY_N: int = 3
     INFER_IMGSZ: int = 640
     CONF_THRESHOLD: float = 0.25
+    MAX_DET: int = 1500
     DEVICE: Optional[str] = None  # None for auto-detect (cuda if available else cpu)
     TRACK_LOST_SECONDS: float = 2.5
     MAX_TRAIL_POINTS: int = 30
