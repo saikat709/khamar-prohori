@@ -188,6 +188,15 @@ class Settings(BaseSettings):
     SMTP_TO: Optional[str] = None
     SMTP_TLS: bool = True
 
+    # Bangla SMS Notification Channel (bulksmsbd | sslwireless | twilio | custom)
+    SMS_ENABLED: bool = False
+    SMS_PROVIDER: str = "bulksmsbd"
+    SMS_API_URL: Optional[str] = None
+    SMS_API_KEY: Optional[str] = None
+    SMS_SENDER_ID: Optional[str] = None
+    SMS_TO: Optional[str] = None
+    SMS_LANGUAGE: str = "bn"
+
     # Web Push (VAPID). Generate with scripts/generate_vapid_keys.py.
     # The private key is used only server-side and is never returned by the API.
     WEBPUSH_ENABLED: bool = True

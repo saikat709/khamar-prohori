@@ -97,6 +97,10 @@ export interface ConfigData {
   webhook_url_set: boolean;
   smtp_enabled: boolean;
   smtp_host_set: boolean;
+  sms_enabled?: boolean;
+  sms_to_set?: boolean;
+  sms_provider?: string;
+  sms_language?: string;
   thresholds: Record<string, number>;
   enhance_low_res?: boolean;
   dense_crowd_mode?: boolean;
@@ -194,6 +198,13 @@ export interface ConfigUpdateRequest {
   smtp_from?: string;
   smtp_to?: string;
   smtp_tls?: boolean;
+  sms_enabled?: boolean;
+  sms_provider?: string;
+  sms_api_url?: string;
+  sms_api_key?: string;
+  sms_sender_id?: string;
+  sms_to?: string;
+  sms_language?: string;
   thresholds?: Record<string, number>;
 }
 

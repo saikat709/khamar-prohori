@@ -335,6 +335,8 @@ const en = {
   settings_webhook_desc: "Signed JSON POST to your own system.",
   settings_email: "Email (SMTP)",
   settings_email_desc: "Alert emails through your mail server.",
+  settings_sms: "Bangla SMS",
+  settings_sms_desc: "Instant Bangla SMS alerts to customer mobile phones.",
   settings_preset: "preset",
   settings_leave_blank: "Leave blank to keep the current value",
 
@@ -726,6 +728,8 @@ const bn: Partial<Record<TranslationKey, string>> = {
   settings_webhook_desc: "আপনার সিস্টেমে স্বাক্ষরিত JSON POST।",
   settings_email: "ইমেইল (SMTP)",
   settings_email_desc: "আপনার মেইল সার্ভারের মাধ্যমে সতর্কতা ইমেইল।",
+  settings_sms: "বাংলা এসএমএস (SMS)",
+  settings_sms_desc: "গ্রাহকের মোবাইল ফোনে তাৎক্ষণিক বাংলা এসএমএস সতর্কতা।",
   settings_preset: "প্রিসেট",
   settings_leave_blank: "বর্তমান মান রাখতে ফাঁকা রাখুন",
 

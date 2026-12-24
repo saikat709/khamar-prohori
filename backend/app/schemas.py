@@ -110,6 +110,10 @@ class ConfigResponse(BaseModel):
     webhook_url_set: bool
     smtp_enabled: bool
     smtp_host_set: bool
+    sms_enabled: bool = False
+    sms_to_set: bool = False
+    sms_provider: str = "bulksmsbd"
+    sms_language: str = "bn"
     thresholds: Dict[str, float]
     enhance_low_res: bool = True
     dense_crowd_mode: bool = True
@@ -137,6 +141,13 @@ class ConfigUpdateRequest(BaseModel):
     smtp_from: Optional[str] = None
     smtp_to: Optional[str] = None
     smtp_tls: Optional[bool] = None
+    sms_enabled: Optional[bool] = None
+    sms_provider: Optional[str] = None
+    sms_api_url: Optional[str] = None
+    sms_api_key: Optional[str] = None
+    sms_sender_id: Optional[str] = None
+    sms_to: Optional[str] = None
+    sms_language: Optional[str] = None
     thresholds: Optional[Dict[str, float]] = None
 
 
@@ -144,6 +155,7 @@ class TestNotificationResponse(BaseModel):
     telegram: Dict[str, Any]
     webhook: Dict[str, Any]
     email: Dict[str, Any]
+    sms: Dict[str, Any] = {}
     webpush: Dict[str, Any] = {}
 
 

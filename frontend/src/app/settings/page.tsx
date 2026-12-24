@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Globe2, ScanSearch, BellRing, Send, Save, CheckCircle2, XCircle, MinusCircle, AlertOctagon, MessageCircle, Webhook, Mail, Moon } from "lucide-react";
+import { Globe2, ScanSearch, BellRing, Send, Save, CheckCircle2, XCircle, MinusCircle, AlertOctagon, MessageCircle, Webhook, Mail, Moon, Smartphone } from "lucide-react";
 import { ConfigData, fetchConfig, updateConfig, testNotifications } from "@/lib/api";
 import { useLanguage } from "@/lib/LanguageContext";
 import { useTheme } from "@/lib/ThemeContext";
@@ -38,6 +38,13 @@ interface FormState {
   smtpPassword: string;
   smtpFrom: string;
   smtpTo: string;
+  smsEnabled: boolean;
+  smsProvider: string;
+  smsApiUrl: string;
+  smsApiKey: string;
+  smsSenderId: string;
+  smsTo: string;
+  smsLanguage: string;
 }
 
 function fromConfig(c: ConfigData): FormState {
@@ -62,6 +69,13 @@ function fromConfig(c: ConfigData): FormState {
     smtpPassword: "",
     smtpFrom: "",
     smtpTo: "",
+    smsEnabled: c.sms_enabled ?? false,
+    smsProvider: c.sms_provider ?? "bulksmsbd",
+    smsApiUrl: "",
+    smsApiKey: "",
+    smsSenderId: "",
+    smsTo: "",
+    smsLanguage: c.sms_language ?? "bn",
   };
 }
 
@@ -158,6 +172,13 @@ export default function SettingsPage() {
         smtp_password: form.smtpPassword || undefined,
         smtp_from: form.smtpFrom || undefined,
         smtp_to: form.smtpTo || undefined,
+        sms_enabled: form.smsEnabled,
+        sms_provider: form.smsProvider || undefined,
+        sms_api_url: form.smsApiUrl || undefined,
+        sms_api_key: form.smsApiKey || undefined,
+        sms_sender_id: form.smsSenderId || undefined,
+        sms_to: form.smsTo || undefined,
+        sms_language: form.smsLanguage || undefined,
       });
       setConfig(updated);
       const f = fromConfig(updated);
@@ -332,6 +353,7 @@ export default function SettingsPage() {
                           <TestResult name={t("settings_telegram")} r={testResult.telegram} t={t} />
                           <TestResult name={t("settings_webhook")} r={testResult.webhook} t={t} />
                           <TestResult name={t("settings_email")} r={testResult.email} t={t} />
+                          <TestResult name={t("settings_sms")} r={testResult.sms} t={t} />
                           {testResult.webpush?.enabled && <TestResult name={t("push_title")} r={testResult.webpush} t={t} />}
                         </div>
                       )}
@@ -450,6 +472,101 @@ export default function SettingsPage() {
                           </div>
                         </div>
                         <p className="help sm:col-span-3 !mt-0">{t("settings_leave_blank")}</p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Bangla SMS */}
+                  <div className="rounded-xl border border-line p-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-start gap-3">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-ok-soft text-ok">
+                          <Smartphone className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
+                            {t("settings_sms")}
+                            <ConfiguredBadge ok={Boolean(config.sms_to_set)} t={t} />
+                          </div>
+                          <p className="mt-0.5 text-xs text-ink-3">{t("settings_sms_desc")}</p>
+                        </div>
+                      </div>
+                      <Switch id="sms" checked={form.smsEnabled} onChange={(v) => set("smsEnabled", v)} label={t("settings_sms")} />
+                    </div>
+                    {form.smsEnabled && (
+                      <div className="mt-4 grid grid-cols-1 gap-3 border-t border-line pt-4 sm:grid-cols-2 animate-fade-in">
+                        <div>
+                          <label className="label" htmlFor="sms-provider">Provider</label>
+                          <select
+                            id="sms-provider"
+                            value={form.smsProvider}
+                            onChange={(e) => set("smsProvider", e.target.value)}
+                            className="input"
+                          >
+                            <option value="bulksmsbd">BulkSMSBD</option>
+                            <option value="sslwireless">SSL Wireless</option>
+                            <option value="twilio">Twilio (SID:Token)</option>
+                            <option value="custom">Custom Gateway</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="label" htmlFor="sms-lang">SMS Language</label>
+                          <select
+                            id="sms-lang"
+                            value={form.smsLanguage}
+                            onChange={(e) => set("smsLanguage", e.target.value)}
+                            className="input"
+                          >
+                            <option value="bn">বাংলা (Bangla)</option>
+                            <option value="en">English</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="label" htmlFor="sms-to">Customer Phone(s)</label>
+                          <input
+                            id="sms-to"
+                            type="text"
+                            placeholder="+8801711000000, +8801811000000"
+                            value={form.smsTo}
+                            onChange={(e) => set("smsTo", e.target.value)}
+                            className="input"
+                          />
+                        </div>
+                        <div>
+                          <label className="label" htmlFor="sms-sender">Sender ID / From</label>
+                          <input
+                            id="sms-sender"
+                            type="text"
+                            placeholder="KhamarProhori"
+                            value={form.smsSenderId}
+                            onChange={(e) => set("smsSenderId", e.target.value)}
+                            className="input"
+                          />
+                        </div>
+                        <div>
+                          <label className="label" htmlFor="sms-key">API Key / Token</label>
+                          <input
+                            id="sms-key"
+                            type="password"
+                            autoComplete="off"
+                            placeholder="Gateway API key or SID:AuthToken"
+                            value={form.smsApiKey}
+                            onChange={(e) => set("smsApiKey", e.target.value)}
+                            className="input"
+                          />
+                        </div>
+                        <div>
+                          <label className="label" htmlFor="sms-url">Gateway URL (optional)</label>
+                          <input
+                            id="sms-url"
+                            type="url"
+                            placeholder="https://..."
+                            value={form.smsApiUrl}
+                            onChange={(e) => set("smsApiUrl", e.target.value)}
+                            className="input"
+                          />
+                        </div>
+                        <p className="help sm:col-span-2 !mt-0">{t("settings_leave_blank")}</p>
                       </div>
                     )}
                   </div>

@@ -14,6 +14,7 @@ from backend.app.alerts.dedupe import AlertDeduplicator
 from backend.app.alerts.channels.telegram import TelegramChannel
 from backend.app.alerts.channels.webhook import WebhookChannel
 from backend.app.alerts.channels.email import EmailChannel
+from backend.app.alerts.channels.sms import SmsChannel, format_sms_message
 from backend.app.alerts.channels.webpush import WebPushChannel
 from backend.app.services.recorder import VideoClipRecorder
 
@@ -217,6 +218,28 @@ class AlertEngine:
             )
         else:
             results["email"] = {"enabled": False}
+
+        # Bangla SMS to customer phone(s)
+        if settings.SMS_ENABLED and settings.SMS_TO:
+            sms_text = format_sms_message(
+                alert_type=str(event_data.get("alert_type") or ""),
+                title=title,
+                description=description,
+                severity=severity,
+                species=str(event_data.get("species") or settings.SPECIES),
+                animal_id=event_data.get("animal_id"),
+                language=settings.SMS_LANGUAGE,
+            )
+            results["sms"] = await SmsChannel.send_alert(
+                provider=settings.SMS_PROVIDER,
+                api_key=settings.SMS_API_KEY,
+                sender_id=settings.SMS_SENDER_ID,
+                to_numbers=settings.SMS_TO,
+                message=sms_text,
+                api_url=settings.SMS_API_URL,
+            )
+        else:
+            results["sms"] = {"enabled": False}
 
         # Web push to subscribed browsers / installed PWAs (per-device severity filter)
         try:

@@ -7,6 +7,7 @@ from backend.app.analysis.anomalies import AnomalyDetector
 from backend.app.alerts.channels.telegram import TelegramChannel
 from backend.app.alerts.channels.webhook import WebhookChannel
 from backend.app.alerts.channels.email import EmailChannel
+from backend.app.alerts.channels.sms import SmsChannel, format_sms_message
 
 router = APIRouter(prefix="/api/config", tags=["config"])
 
@@ -36,6 +37,10 @@ def get_config():
         webhook_url_set=bool(settings.WEBHOOK_URL),
         smtp_enabled=settings.SMTP_ENABLED,
         smtp_host_set=bool(settings.SMTP_HOST),
+        sms_enabled=settings.SMS_ENABLED,
+        sms_to_set=bool(settings.SMS_TO),
+        sms_provider=settings.SMS_PROVIDER,
+        sms_language=settings.SMS_LANGUAGE,
         thresholds=active_t,
         enhance_low_res=settings.ENHANCE_LOW_RES,
         dense_crowd_mode=settings.DENSE_CROWD_MODE,
@@ -120,6 +125,21 @@ def update_config(req: ConfigUpdateRequest):
     if req.smtp_tls is not None:
         settings.SMTP_TLS = req.smtp_tls
 
+    if req.sms_enabled is not None:
+        settings.SMS_ENABLED = req.sms_enabled
+    if req.sms_provider is not None and req.sms_provider.strip():
+        settings.SMS_PROVIDER = req.sms_provider.strip().lower()
+    if req.sms_api_url is not None and req.sms_api_url.strip():
+        settings.SMS_API_URL = req.sms_api_url.strip()
+    if req.sms_api_key is not None and req.sms_api_key.strip():
+        settings.SMS_API_KEY = req.sms_api_key.strip()
+    if req.sms_sender_id is not None and req.sms_sender_id.strip():
+        settings.SMS_SENDER_ID = req.sms_sender_id.strip()
+    if req.sms_to is not None and req.sms_to.strip():
+        settings.SMS_TO = req.sms_to.strip()
+    if req.sms_language is not None and req.sms_language.strip():
+        settings.SMS_LANGUAGE = req.sms_language.strip().lower()
+
     if req.thresholds:
         for k, v in req.thresholds.items():
             if hasattr(settings.thresholds, k):
@@ -182,6 +202,26 @@ async def test_notifications():
             snapshot_bytes=None,
         )
 
+    # SMS test (Bangla by default)
+    sms_res = {"enabled": settings.SMS_ENABLED}
+    if settings.SMS_ENABLED and settings.SMS_TO:
+        sms_msg = format_sms_message(
+            alert_type="test_notification",
+            title=title,
+            description=desc,
+            severity="info",
+            species=settings.SPECIES,
+            language=settings.SMS_LANGUAGE,
+        )
+        sms_res = await SmsChannel.send_alert(
+            provider=settings.SMS_PROVIDER,
+            api_key=settings.SMS_API_KEY,
+            sender_id=settings.SMS_SENDER_ID,
+            to_numbers=settings.SMS_TO,
+            message=sms_msg,
+            api_url=settings.SMS_API_URL,
+        )
+
     # Web push test: every subscribed device, regardless of its severity preference
     from backend.app.alerts.channels.webpush import WebPushChannel
 
@@ -194,6 +234,7 @@ async def test_notifications():
         telegram=tg_res,
         webhook=wh_res,
         email=em_res,
+        sms=sms_res,
         webpush=wp_res,
     )
 
