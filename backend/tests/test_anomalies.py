@@ -1,6 +1,6 @@
 import math
 from backend.app.config import settings, ThresholdSettings, SPECIES_PROFILES
-from backend.app.vision.tracker_state import AnimalTrackState
+from backend.app.vision.tracker_state import AnimalTrackState, SYNTHETIC_ID_BASE
 from backend.app.analysis.anomalies import AnomalyDetector
 
 
@@ -143,3 +143,25 @@ def test_rule_count_drop():
 
     rule_names = [f.rule_name for f in findings]
     assert "count_drop" in rule_names
+
+
+def test_synthetic_ids_and_single_frame_spikes_do_not_spam_alerts():
+    detector = create_detector()
+    # Synthetic ID (>= SYNTHETIC_ID_BASE) that collapses and stops should not fire per-bird rules
+    t_syn = AnimalTrackState(SYNTHETIC_ID_BASE + 1, 0.0, (100, 100, 150, 150))
+    for step in range(1, 20):
+        t_syn.update(float(step), (100, 100, 150, 150))
+    for step in range(20, 30):
+        t_syn.update(float(step), (100, 100, 150, 125))
+
+    # Real ID with only a 1-frame aspect ratio spike while still moving
+    t_turn = AnimalTrackState(10, 0.0, (200, 200, 250, 250))
+    for step in range(1, 20):
+        t_turn.update(float(step), (200 + step * 5, 200, 250 + step * 5, 250))
+    t_turn.update(20.0, (320, 200, 390, 235))  # single-frame turn/stretch
+
+    findings = detector.evaluate(30.0, [t_syn, t_turn], {"centroid": (200.0, 200.0)}, {"is_default": True})
+    rule_names = {f.rule_name for f in findings}
+    assert "fallen_posture" not in rule_names
+    assert "sudden_stop" not in rule_names
+    assert "limping_gait" not in rule_names

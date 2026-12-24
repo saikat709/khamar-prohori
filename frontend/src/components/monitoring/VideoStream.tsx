@@ -93,6 +93,7 @@ export function VideoStream({
   const frameRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [boxTick, setBoxTick] = useState(0);
 
   // Playback intent vs. environment: the <img> only exists while all allow it,
   // so the MJPEG connection is genuinely closed whenever we are not showing it.
@@ -159,6 +160,14 @@ export function VideoStream({
     setError(false);
     setLoaded(false);
   }, [src, active]);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setBoxTick((n) => n + 1));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [active, loaded]);
 
   // Draw crisp, zero-reconnect client-side overlays on the <canvas>
   useEffect(() => {
@@ -288,7 +297,7 @@ export function VideoStream({
       }
       ctx.restore();
     }
-  }, [overlay, prefs, active, loaded, compact]);
+  }, [overlay, prefs, active, loaded, compact, boxTick]);
 
   const retry = () => {
     setError(false);
@@ -365,9 +374,10 @@ export function VideoStream({
           </button>
         ) : (
           <>
-            {!loaded && (
-              <div className="absolute inset-0 grid place-items-center">
+            {(!loaded || (prefs.show_boxes && overlay.tracks.length === 0)) && (
+              <div className={cn("absolute inset-0 z-10 flex flex-col items-center justify-center gap-2", loaded && "bg-[#0B120E]/55 backdrop-blur-[2px]")}>
                 <RefreshCw className="h-6 w-6 animate-spin text-[#A9C2AF]" aria-label={t("loading")} />
+                <span className="text-xs font-medium text-[#C9DCCD]">{t("loading")}</span>
               </div>
             )}
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -398,6 +408,12 @@ export function VideoStream({
               {num(Number(count.value))}
               {count.uncertainty !== null && <span className="opacity-70"> ± {num(count.uncertainty)}</span>} {t("metric_birds")}
             </span>
+            {prefs.show_boxes && overlay.tracks.length === 0 && (
+              <span className={cn(chip, "inline-flex items-center gap-1.5 text-[#C9DCCD]")}>
+                <RefreshCw className="h-3 w-3 animate-spin" />
+                {t("loading")}
+              </span>
+            )}
             {!compact && stats.is_enhanced && (
               <span className={cn(chip, "hidden items-center gap-1 text-[#9FD3FF] sm:inline-flex")}>
                 <SlidersHorizontal className="h-3 w-3" />

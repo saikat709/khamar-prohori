@@ -61,9 +61,11 @@ async def get_events_sse(request: Request):
 
     async def event_generator():
         try:
-            # Yield initial connection confirmation
+            # Yield initial connection confirmation and latest overlay state
             init_stats = pipeline.get_latest_stats()
             yield f"event: connected\ndata: {json.dumps(init_stats)}\n\n"
+            init_overlay = pipeline.get_latest_overlay()
+            yield f"event: overlay_tick\ndata: {json.dumps(init_overlay)}\n\n"
 
             while pipeline.running:
                 if await request.is_disconnected():

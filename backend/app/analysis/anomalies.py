@@ -3,7 +3,7 @@ from typing import Dict, List, Optional, Any
 from pydantic import BaseModel
 import numpy as np
 from backend.app.config import ThresholdSettings, SpeciesProfile, SPECIES_PROFILES
-from backend.app.vision.tracker_state import AnimalTrackState
+from backend.app.vision.tracker_state import AnimalTrackState, SYNTHETIC_ID_BASE
 from backend.app.analysis.baseline import BaselineEngine
 
 
@@ -91,8 +91,10 @@ class AnomalyDetector:
                     )
                 )
 
-        # --- Rule 2: Sudden Stop (Gated by Track Quality) ---
+        # --- Rule 2: Sudden Stop (Gated by Track Quality & Sustained Immobility) ---
         for t in quality_tracks:
+            if t.animal_id >= SYNTHETIC_ID_BASE:
+                continue
             prof = SPECIES_PROFILES.get(t.species, self.profile) if t.species else self.profile
             if len(t.history) >= 8:
                 past_speeds = [h[6] for h in list(t.history)[-8:-2]]
@@ -103,8 +105,9 @@ class AnomalyDetector:
                 if (
                     max_past > (prof.nominal_speed_norm_min * 2.0)
                     and speed_drop >= (self.thresholds.sudden_stop_speed_drop * 0.5)
-                    and curr_speed < 0.08
-                    and t.current_aspect_ratio_shift > 0.15
+                    and curr_speed < 0.04
+                    and t.current_idle_seconds >= 2.0
+                    and t.current_aspect_ratio_shift > 0.20
                 ):
                     t.active_anomalies.add("sudden_stop")
                     findings.append(
@@ -119,24 +122,26 @@ class AnomalyDetector:
                         )
                     )
 
-        # --- Rule 3: Fallen / Abnormal Posture (Gated by Track Quality >= 0.70) ---
+        # --- Rule 3: Fallen / Abnormal Posture (Persistent Shift + Stationary) ---
         for t in quality_tracks:
-            if t.track_quality < 0.70:
+            if t.animal_id >= SYNTHETIC_ID_BASE or t.track_quality < 0.70:
                 continue
-            shift = t.current_aspect_ratio_shift
-            if shift >= self.thresholds.fallen_aspect_ratio_delta and len(t.aspect_ratios) >= 15:
-                t.active_anomalies.add("fallen_posture")
-                findings.append(
-                    AnomalyFinding(
-                        rule_name="fallen_posture",
-                        animal_id=t.animal_id,
-                        severity="critical",
-                        title=f"Fallen / Abnormal Posture (Animal #{t.animal_id})",
-                        description=f"Animal #{t.animal_id} exhibits persistent abnormal body aspect ratio (shift: {shift:.2f}), indicating recumbency or inability to rise.",
-                        confidence=round(min(0.92, t.track_quality * 0.95), 2),
-                        metadata={"aspect_ratio_shift": round(shift, 3), "baseline_ar": round(t.baseline_aspect_ratio, 2), "track_quality": round(t.track_quality, 2)},
+            if len(t.aspect_ratios) >= 15 and t.last_speed_norm < 0.04:
+                recent_shifts = [abs(ar - t.baseline_aspect_ratio) for ar in list(t.aspect_ratios)[-8:]]
+                sustained_shift = float(np.median(recent_shifts))
+                if sustained_shift >= self.thresholds.fallen_aspect_ratio_delta:
+                    t.active_anomalies.add("fallen_posture")
+                    findings.append(
+                        AnomalyFinding(
+                            rule_name="fallen_posture",
+                            animal_id=t.animal_id,
+                            severity="critical",
+                            title=f"Fallen / Abnormal Posture (Animal #{t.animal_id})",
+                            description=f"Animal #{t.animal_id} exhibits persistent abnormal body aspect ratio (shift: {sustained_shift:.2f}), indicating recumbency or inability to rise.",
+                            confidence=round(min(0.92, t.track_quality * 0.95), 2),
+                            metadata={"aspect_ratio_shift": round(sustained_shift, 3), "baseline_ar": round(t.baseline_aspect_ratio, 2), "track_quality": round(t.track_quality, 2)},
+                        )
                     )
-                )
 
         # --- Rule 4: Isolation (Gated by Track Quality) ---
         for t in quality_tracks:
@@ -260,15 +265,16 @@ class AnomalyDetector:
 
         # --- Rule 9: Limping / Asymmetric Gait Proxy (Downgraded Experimental) ---
         # In dense commercial flocks, bounding box jitter is high due to occlusions.
-        # This rule only evaluates on exceptional quality tracks (track_quality >= 0.75)
+        # Exclude synthetic IDs and require high track quality, sustained history, and elevated jitter floor.
         for t in quality_tracks:
-            if t.track_quality < 0.75:
+            if t.animal_id >= SYNTHETIC_ID_BASE or t.track_quality < 0.80:
                 continue
+            jitter_thresh = max(0.22, self.thresholds.limping_jitter_ratio * max(0.08, median_herd_jitter))
             if (
                 t.last_speed_norm > 0.02
                 and t.last_speed_norm < (median_herd_speed * 0.6)
-                and t.bbox_jitter_ratio >= (self.thresholds.limping_jitter_ratio * max(0.04, median_herd_jitter))
-                and len(t.history) >= 20
+                and t.bbox_jitter_ratio >= jitter_thresh
+                and len(t.history) >= 30
             ):
                 t.active_anomalies.add("limping_gait")
                 findings.append(
