@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import {
-  Sparkles,
+  MessageSquare,
   X,
   Send,
   RotateCcw,
@@ -71,8 +71,8 @@ export function SohayokWidget() {
         id: "welcome-msg",
         role: "assistant",
         content: isBn
-          ? "আসসালামু আলাইকুম! আমি **সহায়ক এআই (Sohayok AI)**, আপনার স্মার্ট খামার সহকারী। আপনার মুরগির স্বাস্থ্য, হিট স্ট্রোক, ব্রুডিং বা টিকা সম্পর্কে যেকোনো প্রশ্ন করতে পারেন।"
-          : "Hello! I am **Sohayok AI**, your intelligent poultry farming co-pilot. Ask me anything about your current flock condition, heat stress, disease symptoms, or vaccination.",
+          ? "আসসালামু আলাইকুম। আমি **সহায়ক এআই (Sohayok AI)**, আপনার খামার সহকারী। আপনার মুরগির স্বাস্থ্য, হিট স্ট্রোক, ব্রুডিং বা টিকা সম্পর্কে প্রশ্ন করতে পারেন।"
+          : "Hello. I am **Sohayok AI**, your poultry farming co-pilot. Ask me about your current flock condition, heat stress, disease symptoms, or vaccination.",
         timestamp: Date.now(),
       };
       setMessages([greeting]);
@@ -132,8 +132,8 @@ export function SohayokWidget() {
           id: `bot-err-${Date.now()}`,
           role: "assistant",
           content: isBn
-            ? `⚠️ **অনুরোধের সীমা অতিক্রম করেছে।** দয়া করে ${retryAfter} সেকেন্ড পর পুনরায় প্রশ্ন করুন।`
-            : `⚠️ **Rate limit reached.** Please wait ${retryAfter} seconds before sending another message.`,
+            ? `**অনুরোধের সীমা অতিক্রম করেছে।** দয়া করে ${retryAfter} সেকেন্ড পর পুনরায় প্রশ্ন করুন।`
+            : `**Rate limit reached.** Please wait ${retryAfter} seconds before sending another message.`,
           timestamp: Date.now(),
         };
         setMessages((prev) => [...prev, limitMsg]);
@@ -180,8 +180,8 @@ export function SohayokWidget() {
         id: "welcome-reset",
         role: "assistant",
         content: isBn
-          ? "চ্যাট রিসেট করা হয়েছে। সহায়ক এআই আপনার যেকোনো নতুন প্রশ্নের উত্তর দিতে প্রস্তুত!"
-          : "Conversation cleared. Sohayok AI is ready for your next question!",
+          ? "চ্যাট রিসেট করা হয়েছে। সহায়ক এআই আপনার নতুন প্রশ্নের উত্তর দিতে প্রস্তুত।"
+          : "Conversation cleared. Sohayok AI is ready for your next question.",
         timestamp: Date.now(),
       },
     ]);
@@ -208,17 +208,12 @@ export function SohayokWidget() {
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-20 right-4 z-40 flex items-center gap-2 rounded-full bg-forest px-4 py-3 text-white shadow-xl ring-2 ring-brand/40 transition-all hover:bg-forest-2 hover:scale-105 active:scale-95 sm:bottom-6 sm:right-6"
+          className="fixed bottom-20 right-4 z-40 flex items-center gap-2 rounded-full bg-forest px-4 py-3 text-white shadow-lg ring-1 ring-white/15 transition-colors hover:bg-forest-2 sm:bottom-6 sm:right-6"
           aria-label={t("chat_title")}
         >
-          <div className="relative flex h-5 w-5 items-center justify-center">
-            <Bot className="h-5 w-5 text-brand-soft" />
-            <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-brand"></span>
-            </span>
-          </div>
-          <span className="font-semibold text-xs tracking-wide">
+          <span className="h-2 w-2 rounded-full bg-brand" />
+          <MessageSquare className="h-4 w-4 text-brand-soft" />
+          <span className="font-semibold text-xs">
             {isBn ? "সহায়ক এআই" : "Sohayok AI"}
           </span>
         </button>
@@ -228,7 +223,7 @@ export function SohayokWidget() {
       {isOpen && (
         <div
           className={cn(
-            "fixed z-50 flex flex-col bg-surface shadow-2xl transition-all duration-200 border border-line overflow-hidden",
+            "fixed z-50 flex flex-col bg-surface shadow-2xl transition-[transform,opacity] duration-200 border border-line overflow-hidden",
             isExpanded
               ? "inset-4 sm:inset-10 rounded-2xl"
               : "bottom-4 right-4 sm:bottom-6 sm:right-6 w-[94vw] sm:w-[440px] h-[85vh] sm:h-[620px] max-h-[85vh] rounded-2xl"
@@ -334,7 +329,7 @@ export function SohayokWidget() {
                   {/* Sources pill if returned */}
                   {m.sources && m.sources.length > 0 && (
                     <div className="mt-2.5 border-t border-line/60 pt-2 text-[11px] text-ink-3">
-                      <div className="font-semibold text-[10px] uppercase tracking-wider mb-1 text-ink-2">
+                      <div className="font-semibold text-[11px] mb-1 text-ink-2">
                         {isBn ? "তথ্যসূত্র:" : "Verified Sources:"}
                       </div>
                       <div className="flex flex-wrap gap-1">
@@ -383,15 +378,8 @@ export function SohayokWidget() {
                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-forest text-brand-soft">
                   <Bot className="h-4 w-4" />
                 </div>
-                <div className="rounded-2xl rounded-bl-sm border border-line bg-surface px-4 py-2 text-xs flex items-center gap-1.5 shadow-sm">
-                  <span className="animate-pulse">
-                    {isBn ? "সহায়ক চিন্তা করছে..." : "Sohayok AI is analyzing..."}
-                  </span>
-                  <span className="flex gap-1">
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand animate-bounce" style={{ animationDelay: "0ms" }} />
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand animate-bounce" style={{ animationDelay: "150ms" }} />
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand animate-bounce" style={{ animationDelay: "300ms" }} />
-                  </span>
+                <div className="rounded-2xl rounded-bl-sm border border-line bg-surface px-4 py-2 text-xs text-ink-2 shadow-sm">
+                  {isBn ? "সহায়ক চিন্তা করছে..." : "Sohayok AI is analyzing..."}
                 </div>
               </div>
             )}
@@ -402,7 +390,7 @@ export function SohayokWidget() {
           {/* Prompt Suggestions */}
           {messages.length <= 2 && (
             <div className="border-t border-line/60 bg-surface-2/60 p-2.5">
-              <p className="mb-1.5 text-[10px] font-semibold text-ink-3 uppercase tracking-wider">
+              <p className="mb-1.5 text-[11px] font-medium text-ink-3">
                 {isBn ? "দ্রুত প্রশ্ন করুন:" : "Suggested Questions:"}
               </p>
               <div className="flex flex-wrap gap-1.5">
@@ -441,7 +429,7 @@ export function SohayokWidget() {
                 type="submit"
                 disabled={!input.trim() || isLoading}
                 className={cn(
-                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand text-white transition-all shadow-sm",
+                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand text-white transition-colors shadow-sm",
                   !input.trim() || isLoading
                     ? "opacity-50 cursor-not-allowed"
                     : "hover:bg-brand-strong active:scale-95"

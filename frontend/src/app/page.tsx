@@ -73,7 +73,7 @@ function OverviewHero() {
       <div className="relative flex flex-col gap-4 p-4 min-[375px]:p-5 sm:gap-6 sm:p-7 lg:flex-row lg:items-center lg:justify-between">
         <div className="max-w-2xl">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#A9D5B6]">{t("hero_flock_status")}</span>
+            <span className="text-xs font-medium text-[#A9D5B6]">{t("hero_flock_status")}</span>
             {hasStats && <StatusPill status={stats.status} className="!ring-white/20" />}
             {stale && (
               <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-warn">
@@ -83,11 +83,11 @@ function OverviewHero() {
             )}
           </div>
           {hasStats ? (
-            <h2 className="mt-2 text-xl font-extrabold leading-tight tracking-tight min-[375px]:text-2xl sm:text-[28px]">{headline}</h2>
+            <h2 className="mt-2 text-xl font-semibold leading-tight tracking-tight min-[375px]:text-2xl sm:text-[28px]">{headline}</h2>
           ) : camera === "offline" ? (
-            <h2 className="mt-2 text-2xl font-extrabold leading-tight tracking-tight text-[#FFD2CC] sm:text-[28px]">{t("health_unreachable")}</h2>
+            <h2 className="mt-2 text-2xl font-semibold leading-tight tracking-tight text-[#FFD2CC] sm:text-[28px]">{t("health_unreachable")}</h2>
           ) : (
-            <div className="mt-3 h-8 w-80 max-w-full animate-pulse rounded-lg bg-white/10" />
+            <div className="mt-3 h-8 w-80 max-w-full rounded-lg bg-white/10" />
           )}
           <p className="mt-2 text-sm text-[#C9DCCD]">
             <span className="capitalize">
@@ -127,7 +127,7 @@ function OverviewHero() {
         <div className="flex items-center gap-3 self-stretch rounded-2xl bg-white/[0.07] p-2.5 pr-4 ring-1 ring-white/10 backdrop-blur-sm sm:gap-4 sm:self-start sm:p-3 sm:pr-5 lg:self-auto">
           <div className="relative grid place-items-center">
             <HealthRing value={hasStats ? health : 0} />
-            <span className="absolute text-xl font-extrabold tabular sm:text-2xl">{hasStats ? num(health) : "–"}</span>
+            <span className="absolute text-xl font-semibold tabular sm:text-2xl">{hasStats ? num(health) : "–"}</span>
           </div>
           <div>
             <div className="text-xs font-semibold text-[#C9DCCD]">{t("metric_flock_health")}</div>
